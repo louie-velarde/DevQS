@@ -3,10 +3,11 @@ plugins {
 }
 
 android {
+    enableKotlin = false
     namespace = "me.velc.devqs"
     compileSdk {
-        version = release(37) {
-            minorApiLevel = 0
+        version = release(36) {
+            minorApiLevel = 1
         }
     }
 
@@ -15,6 +16,10 @@ android {
         minSdk = 26
         versionCode = 5
         versionName = "1.2.1"
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     buildTypes {
@@ -32,5 +37,6 @@ android {
 }
 
 dependencies {
+    implementation(libs.annotation)
     implementation(libs.shizuku.api)
 }

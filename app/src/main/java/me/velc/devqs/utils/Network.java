@@ -1,34 +1,20 @@
-package me.velc.devqs;
+package me.velc.devqs.utils;
 
 import android.content.Context;
-import android.content.pm.PackageManager;
 import android.net.ConnectivityManager;
 import android.net.NetworkCapabilities;
-import android.util.Log;
+
+import androidx.annotation.NonNull;
 
 import java.net.Inet4Address;
 
-import rikka.shizuku.Shizuku;
+public final class Network {
 
-public final class Utils {
-
-	private static final String TAG = "DevQS";
-
-	public static void execute(String... commands) {
-		if (Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) {
-			try {
-				//noinspection deprecation
-				Shizuku.newProcess(commands, null, null).waitFor();
-			} catch (InterruptedException | RuntimeException e) {
-				Log.e(TAG, "Unable to execute command", e);
-			}
-		}
-	}
-
-	public static String getIpv4Address(Context context) {
+	public static String getIpv4Address(@NonNull Context context) {
 		var cm = context.getSystemService(ConnectivityManager.class);
 		if (cm == null) return null;
 
+		//noinspection deprecation
 		for (var network : cm.getAllNetworks()) {
 			var nc = cm.getNetworkCapabilities(network);
 			if (nc == null || !nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) continue;
@@ -46,10 +32,11 @@ public final class Utils {
 		return null;
 	}
 
-	public static boolean isWifiConnected(Context context) {
+	public static boolean isWifiConnected(@NonNull Context context) {
 		var cm = context.getSystemService(ConnectivityManager.class);
 		if (cm == null) return false;
 
+		//noinspection deprecation
 		for (var network : cm.getAllNetworks()) {
 			var nc = cm.getNetworkCapabilities(network);
 			if (nc == null) continue;
@@ -61,9 +48,5 @@ public final class Utils {
 		return false;
 	}
 
-	public static void log(String format, Object... args) {
-		// Log.d(TAG, String.format(Locale.ROOT, format, args));
-	}
-
-	private Utils() {}
+	private Network() {}
 }

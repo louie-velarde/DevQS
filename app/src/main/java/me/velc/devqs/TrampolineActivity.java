@@ -1,7 +1,5 @@
 package me.velc.devqs;
 
-import static me.velc.devqs.Utils.execute;
-
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
@@ -12,31 +10,39 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.provider.Settings;
 
-import rikka.shizuku.Shizuku;
-import rikka.sui.Sui;
+import me.velc.devqs.BaseDevQsTileService.WirelessDebugging;
+import me.velc.devqs.shell.Shell;
 
 public class TrampolineActivity extends Activity {
+
+	private static final ComponentName WIRELESS_DEBUGGING =
+			new ComponentName(BuildConfig.APPLICATION_ID, WirelessDebugging.class.getName());
 
 	@Override
 	protected void onCreate(Bundle savedInstanceState) {
 		super.onCreate(savedInstanceState);
 		finish();
 
-		if (showWifiDebuggingScreen(getIntent())) {
+		//noinspection deprecation
+		var cName = getIntent().getParcelableExtra(Intent.EXTRA_COMPONENT_NAME);
+		var shell = Shell.getInstance();
+
+		if (WIRELESS_DEBUGGING.equals(cName) && shell.isPermissionGranted()) {
 			try {
 				final var pkgName = "com.android.settings";
 				var res = getPackageManager().getResourcesForApplication(pkgName);
 
 				@SuppressLint("DiscouragedApi")
 				var titleResId = res.getIdentifier("adb_wireless_settings", "string", pkgName);
-				execute("am", "start",
-				        "-n", pkgName + '/' + pkgName + ".SubSettings",
-				        "--es", ":settings:show_fragment",
-				        pkgName + ".development.WirelessDebuggingFragment",
-				        "--ei", ":settings:show_fragment_title_resid",
-				        Integer.toString(titleResId),
-				        "--activity-clear-task",
-				        "--activity-task-on-home");
+				shell.execute(
+						"am", "start",
+						"-n", pkgName + '/' + pkgName + ".SubSettings",
+						"--es", ":settings:show_fragment",
+						pkgName + ".development.WirelessDebuggingFragment",
+						"--ei", ":settings:show_fragment_title_resid",
+						Integer.toString(titleResId),
+						"--activity-clear-task",
+						"--activity-task-on-home");
 				return;
 			} catch (PackageManager.NameNotFoundException ignored) {
 			}
@@ -69,22 +75,11 @@ public class TrampolineActivity extends Activity {
 		}
 	}
 
-	private static final String WIRELESS_DEBUGGING =
-			BaseDevQsTileService.WirelessDebugging.class.getName();
-
 	private static Intent makeIntent(String action) {
 		var intent = new Intent(action);
 		intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
 		intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK);
 		intent.addFlags(Intent.FLAG_ACTIVITY_TASK_ON_HOME);
 		return intent;
-	}
-
-	private static boolean showWifiDebuggingScreen(Intent intent) {
-		ComponentName cName = intent.getParcelableExtra(Intent.EXTRA_COMPONENT_NAME);
-		return cName != null &&
-		       cName.getClassName().equals(WIRELESS_DEBUGGING) &&
-		       Sui.isSui() &&
-		       Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED;
 	}
 }

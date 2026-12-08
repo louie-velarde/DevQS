@@ -1,51 +1,50 @@
 package me.velc.devqs;
 
-import static me.velc.devqs.Utils.execute;
-import static me.velc.devqs.Utils.log;
+import static android.Manifest.permission.WRITE_SECURE_SETTINGS;
+import static me.velc.devqs.utils.Logger.log;
 
-import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.AlertDialog;
-import android.app.PendingIntent;
 import android.content.ClipData;
 import android.content.ClipboardManager;
-import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.database.ContentObserver;
 import android.net.Uri;
 import android.net.nsd.NsdManager;
 import android.net.nsd.NsdServiceInfo;
-import android.os.Build;
 import android.provider.Settings;
 import android.service.quicksettings.Tile;
 import android.service.quicksettings.TileService;
 import android.view.LayoutInflater;
-import android.view.View;
 import android.widget.TextView;
 import android.widget.Toast;
+
+import androidx.annotation.CallSuper;
+import androidx.annotation.NonNull;
 
 import java.util.Locale;
 import java.util.Objects;
 
-import rikka.shizuku.Shizuku;
+import me.velc.devqs.shell.Shell;
+import me.velc.devqs.utils.Network;
 
-public abstract class BaseDevQsTileService extends TileService
-		implements Shizuku.OnBinderReceivedListener,
-		           Shizuku.OnBinderDeadListener {
+public abstract class BaseDevQsTileService extends TileService {
 
 	private final String settingName;
+	protected final Shell shell;
 
 	protected BaseDevQsTileService(String settingName) {
 		this.settingName = settingName;
+		this.shell = Shell.getInstance();
+	}
+
+	protected final boolean canWriteSetting() {
+		int result = checkSelfPermission(WRITE_SECURE_SETTINGS);
+		return result == PackageManager.PERMISSION_GRANTED;
 	}
 
 	protected final boolean isSettingEnabled() {
 		return "1".equals(Settings.Global.getString(getContentResolver(), settingName));
-	}
-
-	protected final boolean hasPermission() {
-		int result = checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS);
-		return result == PackageManager.PERMISSION_GRANTED;
 	}
 
 	private final ContentObserver observer = new ContentObserver(null) {
@@ -61,8 +60,7 @@ public abstract class BaseDevQsTileService extends TileService
 		}
 	};
 
-	private boolean suiBound;
-
+	@CallSuper
 	@Override
 	public void onStartListening() {
 		var uri = Settings.Global.getUriFor(settingName);
@@ -70,32 +68,15 @@ public abstract class BaseDevQsTileService extends TileService
 
 		getContentResolver().registerContentObserver(uri, false, observer);
 
-		suiBound = false;
-		Shizuku.addBinderReceivedListenerSticky(this);
-		Shizuku.addBinderDeadListener(this);
-	}
-
-	protected final boolean isSuiBound() {
-		return suiBound;
-	}
-
-	@Override
-	public final void onBinderReceived() {
-		suiBound = true;
-		if (!hasPermission()) {
-			execute("pm", "grant", getPackageName(), Manifest.permission.WRITE_SECURE_SETTINGS);
+		if (shell.isPermissionGranted() && !canWriteSetting()) {
+			shell.execute("pm", "grant", getPackageName(), WRITE_SECURE_SETTINGS);
 		}
-	}
-
-	@Override
-	public final void onBinderDead() {
-		suiBound = false;
 	}
 
 	@SuppressLint("StartActivityAndCollapseDeprecated")
 	@Override
 	public void onClick() {
-		if (hasPermission()) {
+		if (canWriteSetting()) {
 			var tile = getQsTile();
 			if (tile.getState() == Tile.STATE_ACTIVE) {
 				Settings.Global.putString(getContentResolver(), settingName, "0");
@@ -106,27 +87,15 @@ public abstract class BaseDevQsTileService extends TileService
 			} else {
 				showCannotEnableSettingReason();
 			}
-		} else if (suiBound && !Shizuku.shouldShowRequestPermissionRationale()) {
-			var intent = new Intent(this, ShizukuActivity.class);
-			intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-			intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK);
-			intent.addFlags(Intent.FLAG_ACTIVITY_TASK_ON_HOME);
-
-			if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-				startActivityAndCollapse(PendingIntent.getActivity(
-						this,
-						View.generateViewId(),
-						intent,
-						PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_ONE_SHOT));
-			} else {
-				startActivityAndCollapse(intent);
-			}
+		} else if (shell.shouldRequestPermission()) {
+			shell.requestPermission(this);
 		} else {
 			showPermissionRequestDialog();
 		}
 	}
 
-	protected void onUpdateTile(Tile tile, CharSequence label, int state) {
+	@CallSuper
+	protected void onUpdateTile(@NonNull Tile tile, @NonNull CharSequence label, int state) {
 		if (!tile.getLabel().equals(label) || tile.getState() != state) {
 			tile.setLabel(label);
 			tile.setState(state);
@@ -145,7 +114,7 @@ public abstract class BaseDevQsTileService extends TileService
 				Locale.ROOT,
 				"adb shell pm grant %s %s",
 				getPackageName(),
-				Manifest.permission.WRITE_SECURE_SETTINGS);
+				WRITE_SECURE_SETTINGS);
 
 		var view = LayoutInflater.from(this).inflate(R.layout.permission_request_body, null);
 		view.<TextView>findViewById(R.id.command).setText(command);
@@ -167,10 +136,9 @@ public abstract class BaseDevQsTileService extends TileService
 		Toast.makeText(this, R.string.msg_copied, Toast.LENGTH_SHORT).show();
 	}
 
+	@CallSuper
 	@Override
 	public void onStopListening() {
-		Shizuku.removeBinderReceivedListener(this);
-		Shizuku.removeBinderDeadListener(this);
 		getContentResolver().unregisterContentObserver(observer);
 	}
 
@@ -190,14 +158,14 @@ public abstract class BaseDevQsTileService extends TileService
 		}
 
 		@Override
-		protected void onUpdateTile(Tile tile, CharSequence label, int state) {
-			if (isSuiBound() && tile.getState() != state) {
+		protected void onUpdateTile(@NonNull Tile tile, @NonNull CharSequence label, int state) {
+			if (tile.getState() != state && shell.isPermissionGranted()) {
 				if (state == Tile.STATE_ACTIVE) {
-					execute("pm", "disable", BLOCKED_ACTIVITY);
-					execute("pm", "enable", ALLOWED_ACTIVITY);
+					shell.execute("pm", "disable", BLOCKED_ACTIVITY);
+					shell.execute("pm", "enable", ALLOWED_ACTIVITY);
 				} else if (state == Tile.STATE_INACTIVE) {
-					execute("pm", "disable", ALLOWED_ACTIVITY);
-					execute("pm", "enable", BLOCKED_ACTIVITY);
+					shell.execute("pm", "disable", ALLOWED_ACTIVITY);
+					shell.execute("pm", "enable", BLOCKED_ACTIVITY);
 				}
 			}
 			super.onUpdateTile(tile, label, state);
@@ -221,10 +189,12 @@ public abstract class BaseDevQsTileService extends TileService
 		@Override
 		public void onStartListening() {
 			super.onStartListening();
+			if (shell.isPermissionGranted()) return;
+//			if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) return;
+
 			var nsdm = getSystemService(NsdManager.class);
-			if (nsdm != null) {
-				nsdm.discoverServices("_adb-tls-connect._tcp", NsdManager.PROTOCOL_DNS_SD, this);
-			}
+			if (nsdm == null) return;
+			nsdm.discoverServices("_adb-tls-connect._tcp", NsdManager.PROTOCOL_DNS_SD, this);
 		}
 
 		@Override
@@ -243,6 +213,7 @@ public abstract class BaseDevQsTileService extends TileService
 			log("onServiceFound(%s)", serviceInfo);
 
 			var nsdm = getSystemService(NsdManager.class);
+			//noinspection deprecation
 			nsdm.resolveService(serviceInfo, new NsdManager.ResolveListener() {
 				@Override
 				public void onServiceResolved(NsdServiceInfo serviceInfo) {
@@ -260,12 +231,13 @@ public abstract class BaseDevQsTileService extends TileService
 			if (!isSettingEnabled()) return;
 			log("onServiceResolved(%s)", serviceInfo);
 
+			//noinspection deprecation
 			var serviceAddr = serviceInfo.getHost().getHostAddress();
 			log("Service Address: %s", serviceAddr);
 			int servicePort = serviceInfo.getPort();
 			log("Service Port: %d", servicePort);
 
-			var ipv4Addr = Utils.getIpv4Address(this);
+			var ipv4Addr = Network.getIpv4Address(this);
 			log("IPv4 Address: %s", ipv4Addr);
 
 			if (Objects.equals(serviceAddr, ipv4Addr)) {
@@ -285,24 +257,24 @@ public abstract class BaseDevQsTileService extends TileService
 		}
 
 		@Override
-		public void onDiscoveryStopped(String serviceType) {
-			log("onDiscoveryStopped(%s)", serviceType);
-		}
-
-		@Override
-		public void onStopDiscoveryFailed(String serviceType, int errorCode) {
-			log("onStopDiscoveryFailed(%s, %d)", serviceType, errorCode);
-		}
-
-		@Override
-		protected void onUpdateTile(Tile tile, CharSequence label, int state) {
-			var newLabel = isSettingEnabled() ? label : getText(R.string.label_wireless_debugging);
+		protected void onUpdateTile(@NonNull Tile tile, @NonNull CharSequence label, int state) {
+			var newLabel = !isSettingEnabled()
+					? getText(R.string.label_wireless_debugging)
+					: shell.isPermissionGranted()
+							? getLabelFromShell()
+							: label;
 			super.onUpdateTile(tile, newLabel, state);
+		}
+
+		private String getLabelFromShell() {
+			var addr = Network.getIpv4Address(this);
+			var port = shell.execute("sh", "-c", "usleep 10000 && getprop service.adb.tls.port");
+			return String.format(Locale.ROOT, "%s : %s", addr, port);
 		}
 
 		@Override
 		protected boolean canEnableSetting() {
-			return Utils.isWifiConnected(this);
+			return Network.isWifiConnected(this);
 		}
 
 		@Override
@@ -316,14 +288,24 @@ public abstract class BaseDevQsTileService extends TileService
 
 		@Override
 		public void onStopListening() {
+			super.onStopListening();
+//			if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) return;
 			try {
 				var nsdm = getSystemService(NsdManager.class);
-				if (nsdm != null) {
-					nsdm.stopServiceDiscovery(this);
-				}
+				if (nsdm == null) return;
+				nsdm.stopServiceDiscovery(this);
 			} catch (IllegalArgumentException ignored) {
 			}
-			super.onStopListening();
+		}
+
+		@Override
+		public void onDiscoveryStopped(String serviceType) {
+			log("onDiscoveryStopped(%s)", serviceType);
+		}
+
+		@Override
+		public void onStopDiscoveryFailed(String serviceType, int errorCode) {
+			log("onStopDiscoveryFailed(%s, %d)", serviceType, errorCode);
 		}
 	}
 }

@@ -64,10 +64,6 @@
 		</service>
 
 		<activity
-			android:name=".ShizukuActivity"
-			android:theme="@android:style/Theme.Translucent.NoTitleBar" />
-
-		<activity
 			android:name=".TrampolineActivity"
 			android:exported="true"
 			android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
@@ -76,5 +72,9 @@
 				<action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES" />
 			</intent-filter>
 		</activity>
+
+		<activity
+			android:name=".shell.PermissionActivity"
+			android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 	</application>
 </manifest>
