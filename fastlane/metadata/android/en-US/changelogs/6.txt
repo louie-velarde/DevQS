@@ -1,0 +1,1 @@
+- Optimize logic and fix Android 17 issues
