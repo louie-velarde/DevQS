@@ -13,7 +13,7 @@ other settings.
 
 If the DEV toggle is on, long-clicking on any of the tiles will open the Developer Options settings
 screen. If [Sui](https://github.com/RikkaApps/Sui) permission is granted, long-clicking on the
-ADB &#x1f6dc; toggle, will instead open the Wireless Debugging settings screen.
+ADB &#x1f6dc; toggle will instead open the Wireless Debugging settings screen.
 
 **IMPORTANT:**
 
